@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Underworld Game</title>
+<style>
+body {
+    background-color: black;
+    color: #00FF00;
+    font-family: "Courier New", monospace;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 100vh;
+    padding: 20px;
+}
+#game-container {
+    max-width: 700px;
+    text-align: center;
+}
+#story {
+    min-height: 150px;
+    font-size: 18px;
+    margin-bottom: 20px;
+    white-space: pre-wrap;
+}
+.choice-btn {
+    background-color: black;
+    color: #00FF00;
+    border: 2px solid #00FF00;
+    padding: 10px 20px;
+    margin: 6px 0;
+    font-size: 16px;
+    cursor: pointer;
+    transition: 0.2s;
+    width: 80%;
+}
+.choice-btn:hover {
+    background-color: #00FF00;
+    color: black;
+}
+#badge-container {
+    margin-top: 30px;
+    border-top: 2px solid #00FF00;
+    padding-top: 20px;
+}
+#name-input, #easter-input {
+    background-color: black;
+    color: #00FF00;
+    border: 2px solid #00FF00;
+    font-size: 16px;
+    padding: 6px;
+    width: 70%;
+    margin-bottom: 10px;
+}
+#restart-btn {
+    background-color: black;
+    color: #00FF00;
+    border: 2px solid #00FF00;
+    padding: 10px 20px;
+    font-size: 16px;
+    cursor: pointer;
+    margin-top: 20px;
+}
+#restart-btn:hover {
+    background-color: #00FF00;
+    color: black;
+}
+#badge-display {
+    position: fixed;
+    top: 10px;
+    right: -300px;
+    background-color: black;
+    color: #00FF00;
+    font-weight: bold;
+    font-family: "Courier New", monospace;
+    padding: 12px 30px;
+    border: 2px solid #00FF00;
+}
+</style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="story">UNDERWORLD GAME</div>
+    <input type="text" id="name-input" placeholder="Type your name...">
+    <input type="text" id="easter-input" placeholder="Type special words..." style="display:none;">
+    <div id="choices"></div>
+    <button id="restart-btn" style="display:none;">Restart</button>
+    <div id="badge-container"></div>
+</div>
+<div id="badge-display"></div>
+
+<script>
+let playerName = "";
+let badges = [];
+let failCount = 0;
+let noCount = 0;
+let currentScene = null;
+
+// ---------------- Story & Choices ----------------
+const scenes = {
+    0: { // First mission
+        text: "Shall we start the mission?",
+        choices: [
+            {text:"YES", badge:"Early Bird", next:1},
+            {text:"NO", next:"noAnnoyed"}
+        ]
+    },
+    "noAnnoyed": {
+        text: "Oh come on, don’t be a goof ball! Try again.",
+        choices: [
+            {text:"Try Again", next:0}
+        ]
+    },
+    1: { // Get out of bed
+        text: "You finally stand up… the room is dark, and you hear a strange whisper from the corner.",
+        choices: [
+            {text:"Investigate the corner", badge:"Curious", next:2},
+            {text:"Lay back down and act as if this never happened", badge:"Coward", next:3}
+        ]
+    },
+    2: { // Investigate corner
+        text:"A shadow flickers… it seems alive.",
+        choices:[
+            {text:"Talk to it", badge:"Brave", next:4},
+            {text:"Step back", badge:"Cautious", next:4}
+        ]
+    },
+    3: { // Lay down
+        text:"You try to ignore the whisper. Time passes uneventfully, then you get restless and move on.",
+        choices:[
+            {text:"Continue", next:4}
+        ]
+    },
+    4: { // Hallway
+        text:"The hallway stretches darkly. Strange symbols line the walls.",
+        choices:[
+            {text:"Examine symbols", badge:"Observant", next:5},
+            {text:"Walk past quickly", badge:"Fast Escape", next:5}
+        ]
+    },
+    5: { // Conflict
+        text:"Suddenly, a shadow lunges toward you!",
+        choices:[
+            {text:"Fight", badge:"Fighter", next:6},
+            {text:"Run", badge:"Runner", next:6}
+        ]
+    },
+    6: { // Exit
+        text:"You reach the exit of the underworld…",
+        choices:[
+            {text:"Step outside", badge:"Victory", next:"endVictory"},
+            {text:"Stay", badge:"Hidden Ending", next:"endHidden"}
+        ]
+    },
+    "endVictory": {
+        text:"Victory! You escaped the underworld.",
+        choices:[]
+    },
+    "endHidden": {
+        text:"You stayed. A secret ending unfolds...",
+        choices:[]
+    },
+    "admin": {
+        text:"NOPE! I'm done with this nonsense!\n-Admin",
+        choices: []
+    }
+};
+
+// ---------------- DOM Elements ----------------
+const storyDiv = document.getElementById("story");
+const choicesDiv = document.getElementById("choices");
+const nameInput = document.getElementById("name-input");
+const easterInput = document.getElementById("easter-input");
+const restartBtn = document.getElementById("restart-btn");
+const badgeDiv = document.getElementById("badge-display");
+const badgeContainer = document.getElementById("badge-container");
+
+// ---------------- Typing Effect ----------------
+let typingInterval;
+function typeText(text, callback){
+    clearInterval(typingInterval);
+    storyDiv.innerHTML = "";
+    let i=0;
+    typingInterval = setInterval(()=>{
+        storyDiv.innerHTML += text.charAt(i);
+        i++;
+        if(i>=text.length){
+            clearInterval(typingInterval);
+            callback();
+        }
+    }, 25);
+}
+
+// ---------------- Badge Functions ----------------
+function showBadge(name){
+    if(badges.includes(name)) return;
+    badges.push(name);
+    badgeDiv.style.right = "-300px";
+    badgeDiv.innerText = "Badge: "+name;
+    slideBadgeIn();
+}
+function slideBadgeIn(){
+    let pos = -300;
+    const target = 10;
+    function animate(){
+        if(pos<target){
+            pos+=20;
+            badgeDiv.style.right=pos+"px";
+            requestAnimationFrame(animate);
+        }else{
+            setTimeout(slideBadgeOut,1300);
+        }
+    }
+    animate();
+}
+function slideBadgeOut(){
+    let pos = 10;
+    const end = -300;
+    function animate(){
+        if(pos>end){
+            pos-=20;
+            badgeDiv.style.right=pos+"px";
+            requestAnimationFrame(animate);
+        }
+    }
+    animate();
+}
+
+// ---------------- Game Functions ----------------
+function showChoices(choices){
+    choicesDiv.innerHTML = "";
+    choices.forEach(c=>{
+        const btn = document.createElement("button");
+        btn.className="choice-btn";
+        btn.innerText=c.text;
+        btn.onclick = ()=>handleChoice(c);
+        choicesDiv.appendChild(btn);
+    });
+}
+
+function handleChoice(c){
+    if(c.badge) showBadge(c.badge);
+    if(c.next==="admin"){
+        showAdminEnding();
+    }else if(c.next==="endVictory" || c.next==="endHidden"){
+        showEnd(c.next);
+    }else if(c.next==="noAnnoyed"){
+        noCount++;
+        if(noCount>=3) showAdminEnding();
+        else startScene(0);
+    }else{
+        startScene(c.next);
+    }
+}
+
+function showAdminEnding(){
+    storyDiv.innerText = scenes["admin"].text;
+    choicesDiv.innerHTML = "";
+    restartBtn.style.display="block";
+    showBadge("Admin Ending");
+}
+
+function showEnd(type){
+    storyDiv.innerText = scenes[type].text+"\nBadges: "+badges.join(", ");
+    choicesDiv.innerHTML = "";
+    restartBtn.style.display="block";
+}
+
+// ---------------- Easter Eggs ----------------
+function checkEaster(input){
+    const txt = input.trim().toLowerCase();
+    easterInput.value="";
+    if(!txt) return;
+    switch(txt){
+        case "banana":
+        case "apple":
+        case "orange":
+            typeText(`Funny: ${txt}`, ()=>{});
+            showBadge("Funny Easter");
+            failCount++;
+            break;
+        case "ghost":
+            typeText("Paranoid Easter", ()=>{});
+            showBadge("Paranoid Easter");
+            failCount++;
+            break;
+        default:
+            typeText("That doesn't help. Use the buttons.", ()=>{});
+            failCount++;
+    }
+    if(failCount>=4) showAdminEnding();
+}
+
+// ---------------- Scenes ----------------
+function startScene(id){
+    currentScene = id;
+    if(id===0 && playerName==="") return; // wait for name
+    typeText(scenes[id].text, ()=>{ showChoices(scenes[id].choices) });
+}
+
+// ---------------- Restart ----------------
+restartBtn.onclick = ()=>{
+    badges=[];
+    failCount=0;
+    noCount=0;
+    playerName="";
+    restartBtn.style.display="none";
+    nameInput.style.display="block";
+    easterInput.style.display="none";
+    storyDiv.innerText="UNDERWORLD GAME";
+    choicesDiv.innerHTML="";
+    nameInput.value="";
+    nameInput.focus();
+}
+
+// ---------------- Name Handling ----------------
+nameInput.addEventListener("keydown", e=>{
+    if(e.key==="Enter"){
+        if(nameInput.value.trim()==="") return;
+        playerName=nameInput.value.trim();
+        nameInput.style.display="none";
+        easterInput.style.display="block";
+        typeText(`Welcome ${playerName}! Let's start!`, ()=>{startScene(0);});
+    }
+});
+
+// Easter input
+easterInput.addEventListener("keydown", e=>{
+    if(e.key==="Enter"){
+        checkEaster(easterInput.value);
+    }
+});
+</script>
+
+</body>
+</html>
